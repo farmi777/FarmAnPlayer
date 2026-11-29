@@ -1,0 +1,69 @@
+name: Build StreamPlayer IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+
+    steps:
+      - name: 1. Скачиваем код репозитория
+        uses: actions/checkout@v4
+
+      - name: 2. Проверка наличия www/index.html
+        run: |
+          if [ ! -f "www/index.html" ]; then
+            echo "ОШИБКА: Файл www/index.html не найден!"
+            exit 1
+          fi
+
+      - name: 3. Установка Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 4. Инициализация Capacitor и генерация iOS проекта
+        run: |
+          npm init -y
+          npm install @capacitor/core@6.1.2 @capacitor/cli@6.1.2 @capacitor/ios@6.1.2
+          npx cap init "StreamPlayer" "com.farmideveloper.player" --web-dir=www
+          npx cap add ios
+          npx cap sync ios
+
+      - name: 5. Настройка фонового звука и разрешений сети (Info.plist)
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
+
+      - name: 6. Сборка приложения (Xcode Archive)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" \
+            archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+
+      - name: 7. Упаковка в IPA
+        run: |
+          mkdir -p Payload
+          cp -r "$PWD/build/App.xcarchive/Products/Applications/App.app" Payload/
+          zip -qry StreamPlayer.ipa Payload
+
+      - name: 8. Загрузка готового IPA в Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreamPlayer-IPA
+          path: StreamPlayer.ipa
