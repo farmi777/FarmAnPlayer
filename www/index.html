@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal Stream</title>
+    <style>
+        :root {
+            --bg: #080808;
+            --surface: #121212;
+            --surface-hover: #1a1a1a;
+            --border: #222222;
+            --text: #f5f5f5;
+            --muted: #757575;
+            --accent: #ffffff;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .app {
+            width: 100%;
+            max-width: 400px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 28px;
+            padding: 26px;
+            box-shadow: 0 24px 48px rgba(0,0,0,0.7);
+            position: relative;
+        }
+        
+        /* Верхняя панель и виджет режима */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+        }
+        .app-badge {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+        .mini-toggle {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            font-size: 11px;
+            padding: 5px 10px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .mini-toggle:hover {
+            color: var(--text);
+            border-color: var(--muted);
+        }
+
+        .search-box {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+        }
+        input {
+            flex: 1;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        input:focus { border-color: var(--muted); }
+        button.add-btn {
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            padding: 0 18px;
+            border-radius: 14px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button.add-btn:hover { opacity: 0.85; }
+        button.add-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        
+        .status {
+            text-align: center;
+            font-size: 11px;
+            color: var(--muted);
+            min-height: 16px;
+            margin-bottom: 10px;
+        }
+
+        /* Блок обложки и визуализатора */
+        .now-playing {
+            text-align: center;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+        }
+        .cover-wrapper {
+            position: relative;
+            width: 140px;
+            height: 140px;
+            margin: 0 auto 14px;
+        }
+        .cover {
+            width: 100%;
+            height: 100%;
+            border-radius: 22px;
+            object-fit: cover;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            display: block;
+        }
+        /* Виджет эквалайзера поверх обложки */
+        .visualizer {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(6px);
+            padding: 6px 8px;
+            border-radius: 10px;
+            display: flex;
+            align-items: flex-end;
+            gap: 3px;
+            height: 24px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .visualizer.playing { opacity: 1; }
+        .bar {
+            width: 3px;
+            height: 4px;
+            background: var(--accent);
+            border-radius: 2px;
+            animation: eq 0.8s ease-in-out infinite alternate;
+        }
+        .bar:nth-child(2) { animation-delay: 0.2s; }
+        .bar:nth-child(3) { animation-delay: 0.4s; }
+        .bar:nth-child(4) { animation-delay: 0.1s; }
+        @keyframes eq {
+            0% { height: 3px; }
+            100% { height: 12px; }
+        }
+
+        .title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .author {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        /* Прогресс-бар */
+        .progress-container {
+            margin-bottom: 18px;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: var(--border);
+            border-radius: 2px;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            width: 0%;
+            transition: width 0.1s linear;
+        }
+        .time {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 6px;
+        }
+
+        /* Управление */
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 24px;
+            margin-bottom: 20px;
+        }
+        .ctrl-btn {
+            background: none;
+            border: none;
+            color: var(--text);
+            cursor: pointer;
+            font-size: 16px;
+            opacity: 0.7;
+            transition: opacity 0.2s, transform 0.1s;
+        }
+        .ctrl-btn:hover { opacity: 1; }
+        .ctrl-btn:active { transform: scale(0.95); }
+        .play-btn {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: var(--accent);
+            color: var(--bg);
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 1;
+        }
+
+        /* Плейлист */
+        .playlist {
+            border-top: 1px solid var(--border);
+            padding-top: 14px;
+            max-height: 150px;
+            overflow-y: auto;
+            list-style: none;
+            margin-bottom: 16px;
+        }
+        .playlist::-webkit-scrollbar { width: 4px; }
+        .playlist::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+        .track-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 9px 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.15s;
+        }
+        .track-item:hover { background: var(--surface-hover); }
+        .track-item.active { background: var(--bg); color: var(--accent); font-weight: 500; }
+        .track-item span {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 260px;
+        }
+        .del-btn {
+            background: none;
+            border: none;
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 13px;
+            padding: 2px 6px;
+        }
+        .del-btn:hover { color: #ff4d4d; }
+
+        /* Режим компактного виджета */
+        .app.mini-mode .search-box,
+        .app.mini-mode .playlist,
+        .app.mini-mode .cover-wrapper {
+            display: none;
+        }
+        .app.mini-mode .now-playing {
+            text-align: left;
+            margin-bottom: 14px;
+        }
+
+        /* Футер с Telegram */
+        .footer {
+            text-align: center;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+        }
+        .tg-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 12px;
+            padding: 6px 12px;
+            border-radius: 12px;
+            transition: all 0.2s;
+        }
+        .tg-link:hover {
+            color: var(--text);
+            background: var(--surface-hover);
+        }
+        .tg-icon {
+            width: 14px;
+            height: 14px;
+            fill: currentColor;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app" id="appContainer">
+    <div class="top-bar">
+        <span class="app-badge">Stream Player</span>
+        <button class="mini-toggle" id="miniBtn" onclick="toggleMiniMode()">Мини-виджет</button>
+    </div>
+
+    <div class="search-box">
+        <input type="text" id="queryInput" placeholder="Ссылка YT / SoundCloud или название..." onkeypress="if(event.key==='Enter') handleInput()">
+        <button class="add-btn" id="addBtn" onclick="handleInput()">+</button>
+    </div>
+
+    <div class="status" id="status"></div>
+
+    <div class="now-playing">
+        <div class="cover-wrapper">
+            <img id="cover" class="cover" src="data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='140' height='140'%3E%3Crect width='140' height='140' fill='%23181818'/%3E%3C/svg%3E" alt="">
+            <div class="visualizer" id="visualizer">
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+                <div class="bar"></div>
+            </div>
+        </div>Ничего не играет
+Добавьте трек выше
+0:00
+0:00
+
+⏮
+▶
+⏭
+@farmideveloper
+
+
+const audio = document.getElementById('audio');
+const statusEl = document.getElementById('status');
+const visualizer = document.getElementById('visualizer');
+const defaultCover = "data:image/svg+xml,%3Csvg xmlns='w3.org' width='140' height='140'%3E%3Crect width='140' height='140' fill='%23181818'/%3E%3C/svg%3E";
+let playlist = JSON.parse(localStorage.getItem('minimal_playlist') || '[]');
+let currentIndex = -1;
+const pipedInstances = [
+'kavin.rocks',
+'tokhmi.xyz',
+'moomoo.me',
+'projectsegfau.lt'
+];
+function toggleMiniMode() {
+const app = document.getElementById('appContainer');
+const btn = document.getElementById('miniBtn');
+app.classList.toggle('mini-mode');
+btn.innerText = app.classList.contains('mini-mode') ? 'Развернуть' : 'Мини-виджет';
+}
+function setStatus(text) {
+statusEl.innerText = text;
+}
+function savePlaylist() {
+localStorage.setItem('minimal_playlist', JSON.stringify(playlist));
+}
+function extractYtId(url) {
+const match = url.match(/(?:youtube.com(?:[^/]+/.+/|(?:v|e(?:mbed)?)/|.*[?&]v=)|youtu.be/)([^"&?/\s]{11})/);
+return match ? match : null;
+}
+async function fetchFromPiped(endpoint) {
+for (const instance of pipedInstances) {
+try {
+const res = await fetch(${instance}${endpoint});
+if (res.ok) return await res.json();
+} catch (e) { continue; }
+}
+throw new Error('Узлы поиска временно перегружены');
+}
+async function fetchFromCobalt(url) {
+const res = await fetch('cobalt.tools', {
+method: 'POST',
+headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+body: JSON.stringify({ url: url, isAudioOnly: true })
+});
+if (!res.ok) throw new Error('Ошибка извлечения потока');
+const data = await res.json();
+if (data.url) return data.url;
+throw new Error(data.text || 'Не удалось получить аудио');
+}
+// Обновление системного виджета ОС (Media Session API)
+function updateMediaSession(track) {
+if ('mediaSession' in navigator) {
+navigator.mediaSession.metadata = new MediaMetadata({
+title: track.title,
+artist: track.author,
+album: 'Stream Player by @farmideveloper',
+artwork: track.cover ? [{ src: track.cover, sizes: '512x512', type: 'image/jpeg' }] : []
+});
